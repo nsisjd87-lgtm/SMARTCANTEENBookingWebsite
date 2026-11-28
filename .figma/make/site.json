@@ -1,0 +1,10 @@
+{
+  "description": "A student canteen booking app for students to choose lunch slots, reserve tables or seats, confirm bookings, and review or cancel reservations.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}
