@@ -83,7 +83,9 @@ export function MyBookingPage() {
                 setFeedback(res)
                 if (res.ok) setShowScanner(false)
               }
-            } catch {}
+            } catch {
+              // ignore
+            }
           }, 500)
         }
       } catch {
@@ -101,8 +103,7 @@ export function MyBookingPage() {
     }
   }, [showScanner])
 
-  const submitManual = (e: React.FormEvent) => {
-    e.preventDefault()
+  const submitManual = () => {
     if (!manualTable.trim()) return
     const res = booking.checkInTable(manualTable)
     setFeedback(res)
@@ -117,6 +118,7 @@ export function MyBookingPage() {
     const s = sec % 60
     return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
   }
+
   if (!hasBooking || !booking.slot || !booking.seat) {
     return (
       <AppShell backTo="/" showSteps={false}>
@@ -250,86 +252,60 @@ export function MyBookingPage() {
               </div>
               <div className="rounded-2xl bg-[#f6f8f4] p-4">
                 <CalendarCheck size={19} className="mb-3 text-[#df8d2d]" />
-                <p className="text-xs font-bold text-[#829087]">ระดับชั้น</p>
-                <p className="mt-1 font-black text-[#294836]">
-                  {booking.student.grade}/{booking.student.room} • {booking.student.studentId}
-                </p>
-              </div>
-              <div className="rounded-2xl bg-[#f6f8f4] p-4">
-                <Clock3 size={19} className="mb-3 text-[#df8d2d]" />
-                <p className="text-xs font-bold text-[#829087]">รอบและเวลา</p>
-                <p className="mt-1 font-black text-[#294836]">
-                  {booking.slot.round} • {booking.slot.time}
-                </p>
-              </div>
-              <div className="rounded-2xl bg-[#f6f8f4] p-4">
-                <MapPin size={19} className="mb-3 text-[#df8d2d]" />
-                <p className="text-xs font-bold text-[#829087]">โต๊ะและที่นั่ง</p>
-                <p className="mt-1 font-black text-[#294836]">{seatText}</p>
-              </div>
-            </div>
-          </div>
-        </section>
 
-        <aside className="h-fit rounded-[24px] border border-[#d9e4d7] bg-white p-6">
-          <h2 className="font-black">จัดการการจอง</h2>
-          <p className="mt-2 text-sm leading-6 text-[#718477]">
-            เมื่อเดินมาถึงโต๊ะแล้ว ให้กดสแกน QR Code ประจำโต๊ะเพื่อยืนยันสิทธิ์เข้าใช้งาน
-          </p>
-          {!booking.checkedIn && (
-            <button
-              type="button"
-              onClick={() => setShowScanner(true)}
-              className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-[#174e37] px-4 py-3 font-bold text-white transition hover:bg-[#123d2b]"
-            >
-              <QrCode size={18} />
-              สแกน QR Code ที่โต๊ะ
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => setShowCancel(true)}
-            className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-[#e4c9c4] px-4 py-3 font-bold text-[#a04538] transition hover:bg-[#fff4f2]"
-          >
-            <Trash2 size={17} />
-            ยกเลิกการจอง
-          </button>
-          <button
-            type="button"
-            onClick={() => navigate('/')}
-            className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-bold text-[#547060] hover:bg-[#f4f7f2]"
-          >
-            <RotateCcw size={16} />
-            กลับหน้าแรก
-          </button>
-        </aside>
-      </div>
+ระดับชั้น
+{booking.student.grade}/{booking.student.room} • {booking.student.studentId}
+รอบและเวลา
+{booking.slot.round} • {booking.slot.time}
+โต๊ะและที่นั่ง
+{seatText}
+จัดการการจอง
+เมื่อเดินมาถึงโต๊ะแล้ว ให้กดสแกน QR Code ประจำโต๊ะเพื่อยืนยันสิทธิ์เข้าใช้งาน
+{!booking.checkedIn && (
+<button
+type="button"
+onClick={() => setShowScanner(true)}
+className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-[#174e37] px-4 py-3 font-bold text-white transition hover:bg-[#123d2b]"
+>
 
-      {showScanner && (
-        <div className="fixed inset-0 z-50 grid place-items-center bg-[#10291f]/60 p-5 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-[24px] bg-white p-6 shadow-2xl">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <span className="grid size-10 place-items-center rounded-xl bg-[#eef5eb] text-[#145c3d]">
-                  <QrCode size={20} />
-                </span>
-                <div>
-                  <h2 className="text-lg font-black">เช็กอินที่โต๊ะ {booking.seat.table}</h2>
-                  <p className="text-xs text-[#6a7e70]">ส่องกล้องไปที่ QR Code บนโต๊ะของคุณ</p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowScanner(false)}
-                className="rounded-lg p-2 text-[#6a7e70] hover:bg-[#f2f5f0]"
-              >
-                <X size={20} />
-              </button>
-            </div>
-            <div className="relative mt-4 aspect-square w-full overflow-hidden rounded-2xl bg-black">
-              <video ref={videoRef} className="size-full object-cover" playsInline muted />
-            </div>
-            <form onSubmit={submitManual} className="mt-4">
+สแกน QR Code ที่โต๊ะ
+
+)}
+<button
+type="button"
+onClick={() => setShowCancel(true)}
+className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-[#e4c9c4] px-4 py-3 font-bold text-[#a04538] transition hover:bg-[#fff4f2]"
+>
+
+ยกเลิกการจอง
+
+<button
+type="button"
+onClick={() => navigate('/')}
+className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-bold text-[#547060] hover:bg-[#f4f7f2]"
+>
+
+กลับหน้าแรก
+
+
+{showScanner && (
+
+
+
+
+
+
+
+
+เช็กอินที่โต๊ะ {booking.seat.table}
+ส่องกล้องไปที่ QR Code บนโต๊ะของคุณ
+<button
+type="button"
+onClick={() => setShowScanner(false)}
+className="rounded-lg p-2 text-[#6a7e70] hover:bg-[#f2f5f0]"
+>
+
+
 หรือกรอกรหัสโต๊ะจากป้าย QR Code (เช่น {booking.seat.table})
 <input
 type="text"
