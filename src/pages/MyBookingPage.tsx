@@ -12,7 +12,6 @@ export function MyBookingPage() {
   const booking = useBooking()
   const [showCancel, setShowCancel] = useState(false)
   const [showScanner, setShowScanner] = useState(false)
-  const [manualTable, setManualTable] = useState('')
   const [feedback, setFeedback] = useState<{ ok: boolean; message: string } | null>(null)
   const [secondsLeft, setSecondsLeft] = useState(300)
   const hasBooking = Boolean(booking.confirmed && booking.slot && booking.seat)
@@ -34,15 +33,51 @@ export function MyBookingPage() {
       setSearchParams(searchParams, { replace: true })
     }
   }, [searchParams, hasBooking, booking.checkedIn])
-  const submitManual = () => {
-    if (!manualTable.trim()) return
-    const res = booking.checkInTable(manualTable)
-    setFeedback(res)
-    if (res.ok) {
-      setShowScanner(false)
-      setManualTable('')
+  useEffect(() => {
+    if (!showScanner) return
+    let scannerInstance: { stop: () => Promise<void> } | null = null
+    let cancelled = false
+
+    const startQrCamera = async () => {
+      try {
+        const win = window as unknown as Record<string, unknown>
+        if (!win.Html5Qrcode) {
+          await new Promise<void>((resolve, reject) => {
+            const s = document.createElement('script')
+            s.src = 'https://unpkg.com'
+            s.onload = () => resolve()
+            s.onerror = () => reject()
+            document.head.appendChild(s)
+          })
+        }
+        if (cancelled) return
+        const Html5Qrcode = win.Html5Qrcode as new (id: string) => {
+          start: (cfg: unknown, opt: unknown, onOk: (txt: string) => void) => Promise<void>
+          stop: () => Promise<void>
+        }
+        const qr = new Html5Qrcode('canteen-qr-reader')
+        scannerInstance = qr
+        await qr.start(
+          { facingMode: 'environment' },
+          { fps: 10, qrbox: { width: 220, height: 220 } },
+          (decodedText) => {
+            const res = booking.checkInTable(decodedText)
+            setFeedback(res)
+            setShowScanner(false)
+          }
+        )
+      } catch {
+        setFeedback({ ok: false, message: 'ไม่สามารถเปิดกล้องได้ กรุณาอนุญาตสิทธิ์การใช้กล้องในเบราว์เซอร์' })
+        setShowScanner(false)
+      }
     }
-  }
+
+    startQrCamera()
+    return () => {
+      cancelled = true
+      if (scannerInstance) scannerInstance.stop().catch(() => {})
+    }
+  }, [showScanner])
 
   const formatTime = (sec: number) => `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`
 
@@ -73,7 +108,7 @@ export function MyBookingPage() {
       <PageHeading
         eyebrow="MY BOOKING"
         title="รายการจองของฉัน"
-        description="เมื่อถึงโต๊ะแล้ว กรุณากรอกรหัสโต๊ะหรือสแกน QR Code ภายใน 5 นาที"
+        description="เมื่อเดินมาถึงโต๊ะแล้ว กดปุ่มสแกน QR Code ประจำโต๊ะภายใน 5 นาที"
         aside={
           <span className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-black ${booking.checkedIn ? 'bg-[#dff0e2] text-[#237044]' : 'bg-[#fff3dc] text-[#9a5b13]'}`}>
             {booking.checkedIn ? `เช็กอินสำเร็จ (${booking.checkedInAt} น.)` : `รอเช็กอิน • เหลือ ${formatTime(secondsLeft)}`}
@@ -96,11 +131,11 @@ export function MyBookingPage() {
             {!booking.checkedIn && (
               <div className="mb-6 flex flex-col items-start justify-between gap-4 rounded-2xl border border-[#f2d5a7] bg-[#fff9ef] p-5 sm:flex-row sm:items-center">
                 <div>
-                  <p className="text-xs font-bold text-[#b96d18]">กรุณายืนยันว่าถึงโต๊ะภายใน 5 นาที</p>
+                  <p className="text-xs font-bold text-[#b96d18]">กรุณาสแกน QR Code ที่โต๊ะภายใน 5 นาที</p>
                   <p className="mt-1 text-3xl font-black text-[#8a4b08]">{formatTime(secondsLeft)} นาที</p>
-                  <p className="mt-1 text-xs text-[#8f6738]">หากไม่เช็กอินที่โต๊ะ {booking.seat.table} ภายในเวลา ระบบจะยกเลิกอัตโนมัติ</p>
+                  <p className="mt-1 text-xs text-[#8f6738]">หากไม่สแกนที่โต๊ะ {booking.seat.table} ภายในเวลา ระบบจะยกเลิกอัตโนมัติ</p>
                 </div>
-                <ActionButton onClick={() => setShowScanner(true)} className="!bg-[#df8d2d] !text-white"><ScanLine size={18} />เช็กอินที่โต๊ะ</ActionButton>
+                <ActionButton onClick={() => setShowScanner(true)} className="!bg-[#df8d2d] !text-white"><ScanLine size={18} />สแกน QR เช็กอิน</ActionButton>
               </div>
             )}
             <div className="grid gap-4 sm:grid-cols-2">
@@ -114,24 +149,21 @@ export function MyBookingPage() {
         <aside className="h-fit rounded-[24px] border border-[#d9e4d7] bg-white p-6">
           <h2 className="font-black">จัดการการจอง</h2>
           {!booking.checkedIn && (
-            <button type="button" onClick={() => setShowScanner(true)} className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-[#174e37] px-4 py-3 font-bold text-white"><QrCode size={18} />ยืนยันถึงโต๊ะแล้ว</button>
+            <button type="button" onClick={() => setShowScanner(true)} className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-[#174e37] px-4 py-3 font-bold text-white"><QrCode size={18} />เปิดกล้องสแกน QR ที่โต๊ะ</button>
           )}
           <button type="button" onClick={() => setShowCancel(true)} className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-[#e4c9c4] px-4 py-3 font-bold text-[#a04538]"><Trash2 size={17} />ยกเลิกการจอง</button>
           <button type="button" onClick={() => navigate('/')} className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-bold text-[#547060]"><RotateCcw size={16} />กลับหน้าแรก</button>
         </aside>
       </div>
       {showScanner && (
-        <div className="fixed inset-0 z-50 grid place-items-center bg-[#10291f]/60 p-5">
+        <div className="fixed inset-0 z-50 grid place-items-center bg-[#10291f]/75 p-5">
           <div className="w-full max-w-md rounded-[24px] bg-white p-6">
-            <div className="flex items-center justify-between">
-              <h2 className="text-lg font-black">เช็กอินที่โต๊ะ {booking.seat.table}</h2>
+            <div className="mb-4 flex items-center justify-between">
+              <h2 className="text-lg font-black">สแกน QR Code โต๊ะ {booking.seat.table}</h2>
               <button type="button" onClick={() => setShowScanner(false)}><X size={20} /></button>
             </div>
-            <p className="mt-3 text-sm text-[#5d7365]">กรอกรหัสโต๊ะที่เขียนกำกับบนป้าย QR Code บนโต๊ะ (เช่น {booking.seat.table}) หรือใช้กล้องมือถือสแกน QR Code บนโต๊ะโดยตรง</p>
-            <div className="mt-4 flex gap-2">
-              <input type="text" value={manualTable} onChange={(e) => setManualTable(e.target.value)} placeholder={`เช่น ${booking.seat.table}`} className="field-input flex-1 uppercase" />
-              <ActionButton onClick={submitManual}>ยืนยัน</ActionButton>
-            </div>
+            <div id="canteen-qr-reader" className="overflow-hidden rounded-2xl bg-black" />
+            <p className="mt-4 text-center text-xs text-[#5d7365]">เล็งกล้องไปที่ป้าย QR Code บนโต๊ะ {booking.seat.table} เพื่อยืนยันการมาถึง</p>
           </div>
         </div>
       )}
@@ -150,3 +182,4 @@ export function MyBookingPage() {
     </AppShell>
   )
 }
+
