@@ -26,8 +26,8 @@ export function MyBookingPage() {
 
   const [showCancel, setShowCancel] = useState(false)
   const [showScanner, setShowScanner] = useState(false)
-  const [manualTableInput, setManualTableInput] = useState('')
-  const [scanFeedback, setScanFeedback] = useState<{ ok: boolean; message: string } | null>(null)
+  const [manualTable, setManualTable] = useState('')
+  const [feedback, setFeedback] = useState<{ ok: boolean; message: string } | null>(null)
   const [secondsLeft, setSecondsLeft] = useState<number>(300)
 
   const videoRef = useRef<HTMLVideoElement | null>(null)
@@ -35,20 +35,20 @@ export function MyBookingPage() {
 
   useEffect(() => {
     if (!hasBooking || booking.checkedIn || !booking.expiresAt) return
-    const updateTimer = () => {
-      const remaining = Math.max(0, Math.ceil((booking.expiresAt! - Date.now()) / 1000))
-      setSecondsLeft(remaining)
+    const tick = () => {
+      const rem = Math.max(0, Math.ceil((booking.expiresAt! - Date.now()) / 1000))
+      setSecondsLeft(rem)
     }
-    updateTimer()
-    const interval = setInterval(updateTimer, 1000)
-    return () => clearInterval(interval)
+    tick()
+    const timer = setInterval(tick, 1000)
+    return () => clearInterval(timer)
   }, [hasBooking, booking.checkedIn, booking.expiresAt])
 
   useEffect(() => {
-    const qrTable = searchParams.get('checkin') || searchParams.get('table')
-    if (qrTable && hasBooking && !booking.checkedIn) {
-      const result = booking.checkInTable(qrTable)
-      setScanFeedback(result)
+    const qrParam = searchParams.get('checkin') || searchParams.get('table')
+    if (qrParam && hasBooking && !booking.checkedIn) {
+      const res = booking.checkInTable(qrParam)
+      setFeedback(res)
       searchParams.delete('checkin')
       searchParams.delete('table')
       setSearchParams(searchParams, { replace: true })
@@ -58,64 +58,66 @@ export function MyBookingPage() {
   useEffect(() => {
     if (!showScanner) return
     let stream: MediaStream | null = null
-    let scanInterval: number | null = null
+    let intervalId: number | null = null
 
-    const startCamera = async () => {
+    const initCam = async () => {
       try {
         stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } })
         if (videoRef.current) {
           videoRef.current.srcObject = stream
           await videoRef.current.play()
         }
-        if ('BarcodeDetector' in window) {
-          const detector = new (window as unknown as {
-            BarcodeDetector: new (opts: { formats: string[] }) => {
-              detect: (el: HTMLVideoElement) => Promise<Array<{ rawValue: string }>>
-            }
-          }).BarcodeDetector({ formats: ['qr_code'] })
-
-          scanInterval = window.setInterval(async () => {
+        const win = window as unknown as {
+          BarcodeDetector?: new (opts: { formats: string[] }) => {
+            detect: (el: HTMLVideoElement) => Promise<Array<{ rawValue: string }>>
+          }
+        }
+        if (win.BarcodeDetector) {
+          const detector = new win.BarcodeDetector({ formats: ['qr_code'] })
+          intervalId = window.setInterval(async () => {
             if (!videoRef.current) return
             try {
-              const codes = await detector.detect(videoRef.current)
-              if (codes.length > 0 && codes[0].rawValue) {
-                const res = booking.checkInTable(codes[0].rawValue)
-                setScanFeedback(res)
+              const found = await detector.detect(videoRef.current)
+              if (found.length > 0 && found[0].rawValue) {
+                const res = booking.checkInTable(found[0].rawValue)
+                setFeedback(res)
                 if (res.ok) setShowScanner(false)
               }
-            } catch {}
+            } catch {
+              // ignore frame error
+            }
           }, 500)
         }
       } catch {
-        setScanFeedback({
+        setFeedback({
           ok: false,
-          message: 'ไม่สามารถเปิดกล้องได้ กรุณากรอกรหัสโต๊ะที่ติดอยู่บนป้าย QR Code ด้านล่างแทน',
+          message: 'เปิดกล้องไม่ได้ กรุณากรอกรหัสโต๊ะจากป้าย QR Code ด้านล่างแทน',
         })
       }
     }
 
-    startCamera()
+    initCam()
     return () => {
-      if (scanInterval) clearInterval(scanInterval)
-      if (stream) stream.getTracks().forEach((track) => track.stop())
+      if (intervalId) clearInterval(intervalId)
+      if (stream) stream.getTracks().forEach((t) => t.stop())
     }
   }, [showScanner])
 
-  const handleManualVerify = (e: React.FormEvent) => {
+  const submitManual = (e: React.FormEvent) => {
     e.preventDefault()
-    if (!manualTableInput.trim()) return
-    const result = booking.checkInTable(manualTableInput)
-    setScanFeedback(result)
-    if (result.ok) {
+    if (!manualTable.trim()) return
+    const res = booking.checkInTable(manualTable)
+    setFeedback(res)
+    if (res.ok) {
       setShowScanner(false)
-      setManualTableInput('')
+      setManualTable('')
     }
   }
 
-  const formatCountdown = (totalSec: number) => {
-    const mins = Math.floor(totalSec / 60)
-    const secs = totalSec % 60
-    return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`
+  const formatTime = (sec: number) => {
+    const m = Math.floor(sec / 60)
+    const s = sec % 60
+    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
   }
 
   if (!hasBooking || !booking.slot || !booking.seat) {
@@ -130,7 +132,7 @@ export function MyBookingPage() {
                 </span>
                 <h1 className="mt-6 text-3xl font-black text-[#8f3326]">หมดเวลาเช็กอิน 5 นาที</h1>
                 <p className="mt-3 leading-7 text-[#6a7e70]">
-                  ระบบได้ยกเลิกการจองและคืนที่นั่งให้ผู้อื่นอัตโนมัติแล้ว พร้อมระงับสิทธิ์การจองชั่วคราว 24 ชั่วโมง
+                  ระบบยกเลิกการจองอัตโนมัติและระงับสิทธิ์การจองชั่วคราว 24 ชั่วโมง
                 </p>
               </>
             ) : (
@@ -140,7 +142,7 @@ export function MyBookingPage() {
                 </span>
                 <h1 className="mt-6 text-3xl font-black">ยังไม่มีรายการจอง</h1>
                 <p className="mt-3 leading-7 text-[#6a7e70]">
-                  เริ่มเลือกรอบพักและที่นั่งที่ต้องการ ระบบจะแสดงรายละเอียดการจองของคุณที่หน้านี้
+                  เริ่มเลือกรอบพักและที่นั่งที่ต้องการ ระบบจะแสดงรายละเอียดที่หน้านี้
                 </p>
               </>
             )}
@@ -159,12 +161,17 @@ export function MyBookingPage() {
     )
   }
 
+  const seatText =
+    booking.seat.zone === 'C'
+      ? `โซน C • ${booking.seat.seats?.map((i) => `${i.table} ${i.seat}`).join(', ') || ''}`
+      : `โซน ${booking.seat.zone} • โต๊ะ ${booking.seat.table} • จองทั้งโต๊ะ`
+
   return (
     <AppShell backTo="/" showSteps={false}>
       <PageHeading
         eyebrow="MY BOOKING"
         title="รายการจองของฉัน"
-        description="เมื่อถึงโต๊ะแล้ว กรุณาสแกน QR Code ประจำโต๊ะภายใน 5 นาทีเพื่อยืนยันการเข้าใช้บริการ"
+        description="เมื่อถึงโต๊ะแล้ว กรุณาสแกน QR Code ประจำโต๊ะภายใน 5 นาที"
         aside={
           booking.checkedIn ? (
             <span className="inline-flex items-center gap-2 rounded-full bg-[#dff0e2] px-4 py-2 text-sm font-black text-[#237044]">
@@ -174,25 +181,25 @@ export function MyBookingPage() {
           ) : (
             <span className="inline-flex items-center gap-2 rounded-full bg-[#fff3dc] px-4 py-2 text-sm font-black text-[#9a5b13]">
               <span className="size-2 animate-ping rounded-full bg-[#df8d2d]" />
-              รอเช็กอิน • เหลือ {formatCountdown(secondsLeft)}
+              รอเช็กอิน • เหลือ {formatTime(secondsLeft)}
             </span>
           )
         }
       />
 
-      {scanFeedback && (
+      {feedback && (
         <div
           className={`mx-auto mb-6 flex max-w-5xl items-center justify-between gap-3 rounded-2xl border px-5 py-4 text-sm font-bold ${
-            scanFeedback.ok
+            feedback.ok
               ? 'border-[#b8dec2] bg-[#eaf7ed] text-[#1f633b]'
               : 'border-[#e7b8b0] bg-[#fff3f1] text-[#8f3326]'
           }`}
         >
           <div className="flex items-center gap-3">
-            {scanFeedback.ok ? <CheckCircle2 size={20} /> : <AlertTriangle size={20} />}
-            <span>{scanFeedback.message}</span>
+            {feedback.ok ? <CheckCircle2 size={20} /> : <AlertTriangle size={20} />}
+            <span>{feedback.message}</span>
           </div>
-          <button type="button" onClick={() => setScanFeedback(null)} className="p-1 opacity-70 hover:opacity-100">
+          <button type="button" onClick={() => setFeedback(null)} className="p-1 opacity-70 hover:opacity-100">
             <X size={16} />
           </button>
         </div>
@@ -214,17 +221,15 @@ export function MyBookingPage() {
                 <CheckCircle2 size={24} className="shrink-0 text-[#237044]" />
                 <div>
                   <p className="font-black">ยืนยันถึงโต๊ะเรียบร้อยแล้ว ({booking.checkedInAt} น.)</p>
-                  <p className="text-xs text-[#437356]">คุณสามารถนั่งรับประทานอาหารในรอบเวลานี้ได้ตามปกติ</p>
+                  <p className="text-xs text-[#437356]">สามารถนั่งรับประทานอาหารในรอบเวลานี้ได้ตามปกติ</p>
                 </div>
               </div>
             ) : (
               <div className="mb-6 flex flex-col items-start justify-between gap-4 rounded-2xl border border-[#f2d5a7] bg-[#fff9ef] p-5 sm:flex-row sm:items-center">
                 <div>
-                  <p className="text-xs font-bold uppercase tracking-wider text-[#b96d18]">
-                    กรุณายืนยันว่าถึงโต๊ะภายใน 5 นาที
-                  </p>
+                  <p className="text-xs font-bold text-[#b96d18]">กรุณายืนยันว่าถึงโต๊ะภายใน 5 นาที</p>
                   <p className="mt-1 text-3xl font-black tabular-nums text-[#8a4b08]">
-                    {formatCountdown(secondsLeft)} <span className="text-sm font-bold">นาที</span>
+                    {formatTime(secondsLeft)} <span className="text-sm font-bold">นาที</span>
                   </p>
                   <p className="mt-1 text-xs text-[#8f6738]">
                     หากไม่สแกน QR Code ที่โต๊ะ {booking.seat.table} ภายในเวลา ระบบจะยกเลิกอัตโนมัติ
@@ -241,37 +246,28 @@ export function MyBookingPage() {
             )}
 
             <div className="grid gap-4 sm:grid-cols-2">
-              {[
-                [UserRound, 'ผู้จอง', booking.student.name],
-                [
-                  CalendarCheck,
-                  'ระดับชั้น',
-                  `${booking.student.grade}/${booking.student.room} • ${booking.student.studentId}`,
-                ],
+              <div className="rounded-2xl bg-[#f6f8f4] p-4">
+                <UserRound size={19} className="mb-3 text-[#df8d2d]" />
+                <p className="text-xs font-bold text-[#829087]">ผู้จอง</p>
+                <p className="mt-1 font-black text-[#294836]">{booking.student.name}</p>
+              </div>
+              <div className="rounded-2xl bg-[#f6f8f4] p-4">
 
 
-[Clock3, 'รอบและเวลา', ${booking.slot.round} • ${booking.slot.time}],
-[
-MapPin,
-'โต๊ะและที่นั่ง',
-booking.seat.zone === 'C'
-? โซน C • ${booking.seat.seats?.map((item) => ${item.table} ${item.seat}).join(', ')}
-: โซน ${booking.seat.zone} • โต๊ะ ${booking.seat.table} • จองทั้งโต๊ะ,
-],
-].map(([Icon, label, value]) => {
-const ItemIcon = Icon as typeof UserRound
-return (
-<div key={label as string} className="rounded-2xl bg-[#f6f8f4] p-4">
+ระดับชั้น
 
-{label as string}
+{booking.student.grade}/{booking.student.room} • {booking.student.studentId}
 
-{value as string}
-)
-})}
+รอบและเวลา
 
+{booking.slot.round} • {booking.slot.time}
+
+โต๊ะและที่นั่ง
+
+{seatText}
 จัดการการจอง
 
-เมื่อเดินมาถึงโต๊ะแล้ว ให้กดปุ่มสแกน QR Code ประจำโต๊ะเพื่อยืนยันสิทธิ์เข้าใช้งาน
+เมื่อเดินมาถึงโต๊ะแล้ว ให้กดสแกน QR Code ประจำโต๊ะเพื่อยืนยันสิทธิ์เข้าใช้งาน
 {!booking.checkedIn && (
 <button
 type="button"
@@ -323,14 +319,12 @@ className="rounded-lg p-2 text-[#6a7e70] hover:bg-[#f2f5f0]"
 หรือกรอกรหัสโต๊ะที่เขียนกำกับใต้ป้าย QR Code (เช่น {booking.seat.table})
 <input
 type="text"
-value={manualTableInput}
-onChange={(e) => setManualTableInput(e.target.value)}
+value={manualTable}
+onChange={(e) => setManualTable(e.target.value)}
 placeholder={กรอกรหัสโต๊ะ เช่น ${booking.seat.table}}
 className="field-input flex-1 uppercase"
 />
-
 ยืนยัน
-
 
 
 
@@ -369,4 +363,3 @@ className="rounded-xl bg-[#a8483b] px-4 py-3 font-bold text-white"
 
 )
 }
-
