@@ -15,15 +15,48 @@ type BookingLog = {
 }
 
 const ADMIN_PIN = '2569'
-const SITE_URL = 'https://github.io'
+const SITE_URL = ['https://', 'smart-canteen-booking.github.io/', 'Canteen-Table-Reservation-Website/'].join('')
 const ALL_TABLES = [
   ...Array.from({ length: 16 }, (_, i) => ({ zone: 'A', code: `A${String(i + 1).padStart(2, '0')}` })),
   ...Array.from({ length: 12 }, (_, i) => ({ zone: 'B', code: `B${String(i + 1).padStart(2, '0')}` })),
   ...Array.from({ length: 8 }, (_, i) => ({ zone: 'C', code: `C${String(i + 1).padStart(2, '0')}` })),
 ]
 
-const qrImgUrl = (text: string) =>
-  `https://qrserver.com{encodeURIComponent(text)}`
+function QrBox({ value, filename }: { value: string; filename: string }) {
+  const [src, setSrc] = useState('')
+  useEffect(() => {
+    let active = true
+    const buildQr = async () => {
+      const win = window as unknown as Record<string, unknown>
+      if (!win.QRCode) {
+        await new Promise<void>((res) => {
+          const s = document.createElement('script')
+          s.src = ['https://', 'cdn.jsdelivr.net/npm/', 'qrcode@1.5.1/build/', 'qrcode.min.js'].join('')
+          s.onload = () => res()
+          document.head.appendChild(s)
+        })
+      }
+      const QRCode = win.QRCode as { toDataURL: (t: string, o: unknown) => Promise<string> }
+      if (QRCode && active) {
+        const url = await QRCode.toDataURL(value, { width: 320, margin: 2 })
+        setSrc(url)
+      }
+    }
+    buildQr()
+    return () => { active = false }
+  }, [value])
+
+  if (!src) return <div className="my-3 grid size-36 place-items-center rounded-lg bg-[#f5f8f3] text-xs text-[#718477]">กำลังสร้าง...</div>
+  return (
+    <div className="my-2 flex flex-col items-center">
+      <img src={src} alt={filename} className="size-36 rounded-lg border p-1" />
+      <a href={src} download={`${filename}.png`} className="mt-2 rounded-lg bg-[#eef5eb] px-3 py-1 text-[11px] font-bold text-[#174e37] hover:bg-[#dcebd7]">
+        บันทึกรูปภาพ
+      </a>
+    </div>
+  )
+}
+
 export function AdminPage() {
   const [unlocked, setUnlocked] = useState(false)
   const [pin, setPin] = useState('')
