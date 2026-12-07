@@ -1,190 +1,82 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState } from 'react'
+import { CheckCircle2, Clock3, Lock, RefreshCw, ShieldCheck, Trash2, Users, XCircle } from 'lucide-react'
+import { AppShell } from '../components/AppShell'
+import { PageHeading } from '../components/PageHeading'
+import { ActionButton } from '../components/ActionButton'
 import { supabase } from '../utils/supabaseClient'
 
-export type Student = { name: string; grade: string; room: string; studentId: string }
-export type TimeSlot = { round: string; grade: string; time: string; group: string }
-export type SeatChoice = {
-  zone: 'A' | 'B' | 'C'
-  table: string
-  seat?: string
-  seats?: Array<{ table: string; seat: string }>
-  capacity: number
-  type: string
+type BookingLog = {
+  booking_code: string
+  student_name: string
+  grade: string
+  room: string
+  student_id: string
+  round_name: string
+  time_range: string
+  zone: string
+  table_code: string
+  seat_detail: string
+  status: string
+  checked_in_at: string | null
+  created_at: string
 }
 
-type BookingState = {
-  student: Student
-  slot: TimeSlot | null
-  seat: SeatChoice | null
-  confirmed: boolean
-  bookingCode: string
-  expiresAt: number | null
-  checkedIn: boolean
-  checkedInAt: string | null
-  bannedUntil: number | null
-  bannedStudentIds: Record<string, number>
-  lastExpiredNotice: boolean
-}
+const ADMIN_PIN = '1234'
 
-type BookingContextValue = BookingState & {
-  setStudent: (student: Student) => void
-  setSlot: (slot: TimeSlot) => void
-  setSeat: (seat: SeatChoice) => void
-  confirmBooking: () => void
-  cancelBooking: () => void
-  checkInTable: (scannedTableCode: string) => { ok: boolean; message: string }
-  clearExpiredNotice: () => void
-}
+export function AdminPage() {
+  const [unlocked, setUnlocked] = useState(false)
+  const [pin, setPin] = useState('')
+  const [pinError, setPinError] = useState('')
+  const [logs, setLogs] = useState<BookingLog[]>([])
+  const [loading, setLoading] = useState(false)
 
-const initialState: BookingState = {
-  student: { name: '', grade: '', room: '', studentId: '' },
-  slot: null,
-  seat: null,
-  confirmed: false,
-  bookingCode: '',
-  expiresAt: null,
-  checkedIn: false,
-  checkedInAt: null,
-  bannedUntil: null,
-  bannedStudentIds: {},
-  lastExpiredNotice: false,
-}
-
-const STORAGE_KEY = 'smart-canteen-booking-clean-v3'
-const CHECKIN_WINDOW_MS = 5 * 60 * 1000
-const BAN_DURATION_MS = 24 * 60 * 60 * 1000
-const BookingContext = createContext<BookingContextValue | null>(null)
-export function BookingProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<BookingState>(() => {
-    const saved = localStorage.getItem(STORAGE_KEY)
-    if (!saved) return initialState
-    const parsed: BookingState = { ...initialState, ...JSON.parse(saved) }
-    if (parsed.confirmed && !parsed.checkedIn && parsed.expiresAt && Date.now() >= parsed.expiresAt) {
-      const banEnd = Date.now() + BAN_DURATION_MS
-      if (parsed.bookingCode) {
-        supabase.from('canteen_logs').update({ status: 'expired' }).eq('booking_code', parsed.bookingCode).then(() => {})
-      }
-      return {
-        ...parsed,
-        slot: null,
-        seat: null,
-        confirmed: false,
-        bookingCode: '',
-        expiresAt: null,
-        checkedIn: false,
-        checkedInAt: null,
-        bannedUntil: banEnd,
-        bannedStudentIds: parsed.student.studentId ? { ...parsed.bannedStudentIds, [parsed.student.studentId]: banEnd } : parsed.bannedStudentIds,
-        lastExpiredNotice: true,
-      }
-    }
-    return parsed
-  })
-
-  useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
-  }, [state])
-
-  useEffect(() => {
-    if (!state.confirmed || state.checkedIn || !state.expiresAt) return
-    const timer = setInterval(() => {
-      if (state.expiresAt && Date.now() >= state.expiresAt) {
-        const banEnd = Date.now() + BAN_DURATION_MS
-        if (state.bookingCode) {
-          supabase.from('canteen_logs').update({ status: 'expired' }).eq('booking_code', state.bookingCode).then(() => {})
-        }
-        setState((current) => ({
-          ...current,
-          slot: null,
-          seat: null,
-          confirmed: false,
-          bookingCode: '',
-          expiresAt: null,
-          checkedIn: false,
-          checkedInAt: null,
-          bannedUntil: banEnd,
-          bannedStudentIds: current.student.studentId ? { ...current.bannedStudentIds, [current.student.studentId]: banEnd } : current.bannedStudentIds,
-          lastExpiredNotice: true,
-        }))
-      }
-    }, 1000)
-    return () => clearInterval(timer)
-  }, [state.confirmed, state.checkedIn, state.expiresAt, state.bookingCode])
-
-  const checkInTable = (rawScanned: string): { ok: boolean; message: string } => {
-    if (!state.confirmed || !state.seat) return { ok: false, message: 'ไม่พบรายการจองที่รอการเช็กอิน' }
-    if (state.checkedIn) return { ok: true, message: 'คุณได้เช็กอินเข้าโต๊ะนี้เรียบร้อยแล้ว' }
-    if (state.expiresAt && Date.now() >= state.expiresAt) return { ok: false, message: 'หมดเวลาเช็กอิน 5 นาทีแล้ว' }
-
-    let extracted = rawScanned.trim()
-    try {
-      if (extracted.startsWith('http')) {
-        const url = new URL(extracted)
-        const paramTable = url.searchParams.get('checkin') || url.searchParams.get('table')
-        if (paramTable) extracted = paramTable.trim()
-      }
-    } catch {}
-
-    const norm = extracted.toUpperCase().replace(/[^A-Z0-9-]/g, '')
-    const exp = state.seat.table.toUpperCase().replace(/[^A-Z0-9-]/g, '')
-    const isMatch = norm === exp || norm === `${state.seat.zone}${exp}` || Boolean(state.seat.seats?.some((s) => s.table.toUpperCase().replace(/[^A-Z0-9-]/g, '') === norm))
-
-    if (!isMatch) return { ok: false, message: `โต๊ะไม่ตรงกับที่จองไว้ (คุณจองโต๊ะ ${state.seat.table} แต่สแกนได้ "${extracted}")` }
-
-    const nowTime = new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })
-    if (state.bookingCode) {
-      supabase.from('canteen_logs').update({ status: 'checked_in', checked_in_at: nowTime }).eq('booking_code', state.bookingCode).then(() => {})
-    }
-    setState((current) => ({ ...current, checkedIn: true, checkedInAt: nowTime, expiresAt: null }))
-    return { ok: true, message: `เช็กอินโต๊ะ ${state.seat.table} สำเร็จ!` }
+  const fetchLogs = async () => {
+    setLoading(true)
+    const { data } = await supabase.from('canteen_logs').select('*').order('created_at', { ascending: false })
+    if (data) setLogs(data as BookingLog[])
+    setLoading(false)
   }
 
-  return (
-    <BookingContext.Provider
-      value={{
-        ...state,
-        setStudent: (student) => setState((c) => ({ ...c, student, ...(c.student.grade !== student.grade ? { slot: null, seat: null, confirmed: false, bookingCode: '', expiresAt: null, checkedIn: false } : {}) })),
-        setSlot: (slot) => setState((c) => ({ ...c, slot, seat: null, confirmed: false, expiresAt: null, checkedIn: false })),
-        setSeat: (seat) => setState((c) => ({ ...c, seat, confirmed: false, expiresAt: null, checkedIn: false })),
-        confirmBooking: () =>
-          setState((c) => {
-            const code = c.bookingCode || `SC-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`
-            if (c.slot && c.seat) {
-              const seatDetail = c.seat.zone === 'C' ? c.seat.seats?.map((i) => `${i.table} ${i.seat}`).join(', ') || '' : `จองทั้งโต๊ะ (${c.seat.capacity} คน)`
-              supabase.from('canteen_logs').insert({
-                booking_code: code,
-                student_name: c.student.name,
-                grade: c.student.grade,
-                room: c.student.room,
-                student_id: c.student.studentId,
-                round_name: c.slot.round,
-                time_range: c.slot.time,
-                zone: c.seat.zone,
-                table_code: c.seat.table,
-                seat_detail: seatDetail,
-                status: 'pending',
-              }).then(() => {})
-            }
-            return { ...c, confirmed: true, checkedIn: false, checkedInAt: null, expiresAt: Date.now() + CHECKIN_WINDOW_MS, lastExpiredNotice: false, bookingCode: code }
-          }),
-        cancelBooking: () =>
-          setState((c) => {
-            if (c.bookingCode) {
-              supabase.from('canteen_logs').update({ status: 'cancelled' }).eq('booking_code', c.bookingCode).then(() => {})
-            }
-            return { ...c, slot: null, seat: null, confirmed: false, bookingCode: '', expiresAt: null, checkedIn: false, checkedInAt: null }
-          }),
-        checkInTable,
-        clearExpiredNotice: () => setState((c) => ({ ...c, lastExpiredNotice: false })),
-      }}
-    >
-      {children}
-    </BookingContext.Provider>
-  )
-}
+  useEffect(() => {
+    if (unlocked) fetchLogs()
+  }, [unlocked])
 
-export function useBooking() {
-  const context = useContext(BookingContext)
-  if (!context) throw new Error('useBooking must be used within BookingProvider')
-  return context
-}
+  const clearAllLogs = async () => {
+    if (!window.confirm('ยืนยันล้างข้อมูลการจองทั้งหมดใช่หรือไม่?')) return
+    await supabase.from('canteen_logs').delete().neq('booking_code', '')
+    fetchLogs()
+  }
+  if (!unlocked) {
+    return (
+      <AppShell backTo="/" showSteps={false}>
+        <div className="mx-auto grid min-h-[65vh] max-w-md place-items-center">
+          <div className="w-full rounded-[28px] border border-[#d8e3d5] bg-white p-8 text-center shadow-lg">
+            <span className="mx-auto grid size-14 place-items-center rounded-2xl bg-[#eef5eb] text-[#174e37]">
+              <Lock size={26} />
+            </span>
+            <h1 className="mt-5 text-2xl font-black">สำหรับเจ้าของระบบ</h1>
+            <p className="mt-2 text-sm text-[#6a7e70]">กรอกรหัสผ่านผู้ดูแลเพื่อดูรายชื่อผู้จองและสถานะเช็กอิน</p>
+            <input
+              type="password"
+              inputMode="numeric"
+              value={pin}
+              onChange={(e) => setPin(e.target.value)}
+              placeholder="กรอกรหัสผ่านแอดมิน"
+              className="field-input mt-5 text-center text-lg tracking-widest"
+            />
+            {pinError && <p className="mt-3 text-sm font-bold text-[#b44536]">{pinError}</p>}
+            <ActionButton
+              onClick={() => (pin === ADMIN_PIN ? setUnlocked(true) : setPinError('รหัสผ่านไม่ถูกต้อง'))}
+              className="mt-5 w-full"
+            >
+              เข้าสู่ระบบแอดมิน
+            </ActionButton>
+          </div>
+        </div>
+      </AppShell>
+    )
+  }
+
+  const checkedCount = logs.filter((l) => l.status === 'checked_in').length
+  const pendingCount = logs.filter((l) => l.status === 'pending').length
+
