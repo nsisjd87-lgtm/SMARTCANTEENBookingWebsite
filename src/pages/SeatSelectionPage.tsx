@@ -12,24 +12,24 @@ const zones = {
     detail: 'โต๊ะแยก 4 ที่นั่ง • จองทั้งโต๊ะ',
     type: 'โต๊ะแยก',
     capacity: 4,
-    tables: ['A01', 'A02', 'A03', 'A04', 'A05', 'A06', 'A07', 'A08'],
-    booked: ['A03', 'A07'],
+    tables: ['A01', 'A02', 'A03', 'A04', 'A05', 'A06', 'A07', 'A08', 'A09', 'A10', 'A11', 'A12', 'A13', 'A14', 'A15', 'A16'],
+    booked: [] as string[],
   },
   B: {
     name: 'โซน B',
     detail: 'โต๊ะยาว 8 ที่นั่ง • จองทั้งโต๊ะ',
     type: 'โต๊ะยาว',
     capacity: 8,
-    tables: ['B01', 'B02', 'B03', 'B04', 'B05', 'B06'],
-    booked: ['B02', 'B05'],
+    tables: ['B01', 'B02', 'B03', 'B04', 'B05', 'B06', 'B07', 'B08', 'B09', 'B10', 'B11', 'B12'],
+    booked: [] as string[],
   },
   C: {
     name: 'โซน C',
     detail: 'เลือกที่นั่งรายตำแหน่ง • สำหรับผู้จองรายบุคคล',
     type: 'ที่นั่งรายบุคคล',
     capacity: 1,
-    tables: ['C01', 'C02', 'C03', 'C04'],
-    booked: [],
+    tables: ['C01', 'C02', 'C03', 'C04', 'C05', 'C06', 'C07', 'C08'],
+    booked: [] as string[],
   },
 }
 
@@ -100,7 +100,7 @@ function IndividualTable({
   selected: SeatChoice | null
   onSelect: (seat: string) => void
 }) {
-  const bookedSeats = table === 'C02' ? [2, 6] : table === 'C04' ? [1, 5, 8] : [4]
+  const bookedSeats: number[] = []
   return (
     <div className="rounded-2xl border border-[#dfe7dc] bg-white p-4">
       <p className="mb-3 text-center text-xs font-black text-[#597062]">โต๊ะ {table}</p>
