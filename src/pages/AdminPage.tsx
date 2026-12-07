@@ -71,9 +71,16 @@ export function AdminPage() {
     if (data) setLogs(data as BookingLog[])
     setLoading(false)
   }
-
-  useEffect(() => {
-    if (unlocked) fetchLogs()
+    useEffect(() => {
+    if (!unlocked) return
+    fetchLogs()
+    const channel = supabase
+      .channel('canteen-realtime')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'canteen_logs' }, () => {
+        fetchLogs()
+      })
+      .subscribe()
+    return () => { supabase.removeChannel(channel) }
   }, [unlocked])
 
   const clearAllLogs = async () => {
