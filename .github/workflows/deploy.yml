@@ -15,7 +15,7 @@ jobs:
         with:
           node-version: 20
       - run: npm install
-      - run: npm run build -- --base=/smart-canteen/
+      - run: npm run build -- --base=/Canteen-Table-Reservation-Website/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: ./dist
@@ -28,4 +28,3 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
-
