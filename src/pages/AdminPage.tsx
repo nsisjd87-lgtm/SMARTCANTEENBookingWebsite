@@ -147,7 +147,7 @@ export function AdminPage() {
               <div key={t.code} className="flex flex-col items-center rounded-2xl border border-[#d9e4d7] bg-white p-4 text-center">
                 <span className="rounded-full bg-[#f5f8f3] px-3 py-0.5 text-xs font-bold text-[#5e7566]">โซน {t.zone}</span>
                 <p className="mt-1 text-xl font-black text-[#174e37]">โต๊ะ {t.code}</p>
-                             <QrBox value={t.code} filename={`QR-โต๊ะ-${t.code}`} />
+                           <QrBox value={`${SITE_URL}?checkin=${t.code}`} filename={`QR-โต๊ะ-${t.code}`} />
                 <p className="text-[11px] font-bold text-[#b96d18]">สแกนเช็กอินภายใน 5 นาที</p>
               </div>
             ))}
