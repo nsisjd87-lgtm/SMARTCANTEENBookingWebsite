@@ -249,3 +249,17 @@ export function HomePage() {
   )
 }
 
+          <button
+            type="button"
+            onClick={() => navigate('/my-booking')}
+            className="mt-3 w-full rounded-xl px-5 py-3 text-sm font-bold text-[#426451] transition hover:bg-[#f3f7f1]"
+          >
+            ตรวจสอบการจอง
+          </button>
+          <button
+            type="button"
+            onClick={() => navigate('/admin')}
+            className="mt-1 w-full rounded-xl px-5 py-2 text-xs font-bold text-[#8a9e91] transition hover:text-[#174e37]"
+          >
+            สำหรับผู้ดูแลระบบ
+          </button>
