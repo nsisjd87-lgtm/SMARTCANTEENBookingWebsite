@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { AlertTriangle, CalendarCheck, CheckCircle2, Clock3, ImagePlus, MapPin, QrCode, RotateCcw, ScanLine, TicketCheck, Trash2, UserRound, X } from 'lucide-react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { AppShell } from '../components/AppShell'
@@ -10,6 +10,7 @@ export function MyBookingPage() {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const booking = useBooking()
+  const fileRef = useRef<HTMLInputElement | null>(null)
   const [showCancel, setShowCancel] = useState(false)
   const [showScanner, setShowScanner] = useState(false)
   const [camError, setCamError] = useState('')
@@ -39,7 +40,7 @@ export function MyBookingPage() {
     if (!win.Html5Qrcode) {
       await new Promise<void>((resolve, reject) => {
         const s = document.createElement('script')
-        s.src = 'https://unpkg.com'
+        s.src = ['https://', 'https://unpkg.com', 'html5-qrcode@2.3.8/', 'html5-qrcode.min.js'].join('')
         s.onload = () => resolve()
         s.onerror = () => reject()
         document.head.appendChild(s)
@@ -74,7 +75,7 @@ export function MyBookingPage() {
           }
         )
       } catch {
-        setCamError('Safari บล็อกการเปิดกล้องสด กดปุ่ม "ถ่ายรูป / เลือกรูป QR Code" ด้านล่างแทนได้เลยครับ')
+        setCamError('ไม่สามารถเปิดกล้องสดในหน้านี้ได้ กรุณากดปุ่มสีเขียวด้านล่างเพื่อถ่ายรูปหรือเลือกรูป QR Code แทน')
       }
     }
 
@@ -96,8 +97,9 @@ export function MyBookingPage() {
       setFeedback(res)
       setShowScanner(false)
     } catch {
-      setCamError('ไม่พบ QR Code ในรูปภาพนี้ กรุณาถ่ายให้เห็นกรอบ QR Code ชัดเจน')
+      setCamError('อ่าน QR Code จากรูปไม่ได้ กรุณาถ่ายรูปให้เห็นกรอบ QR Code ชัด ๆ แล้วลองใหม่')
     }
+    e.target.value = ''
   }
 
   const formatTime = (sec: number) => `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`
@@ -129,7 +131,7 @@ export function MyBookingPage() {
       <PageHeading
         eyebrow="MY BOOKING"
         title="รายการจองของฉัน"
-        description="เมื่อเดินมาถึงโต๊ะแล้ว สแกน QR Code ประจำโต๊ะภายใน 5 นาที (ใช้กล้องมือถือส่องหรือกดสแกนในหน้านี้ก็ได้)"
+        description="เมื่อเดินมาถึงโต๊ะแล้ว สแกน QR Code ประจำโต๊ะภายใน 5 นาที"
         aside={
           <span className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-black ${booking.checkedIn ? 'bg-[#dff0e2] text-[#237044]' : 'bg-[#fff3dc] text-[#9a5b13]'}`}>
             {booking.checkedIn ? `เช็กอินสำเร็จ (${booking.checkedInAt} น.)` : `รอเช็กอิน • เหลือ ${formatTime(secondsLeft)}`}
@@ -183,15 +185,17 @@ export function MyBookingPage() {
               <h2 className="text-lg font-black">สแกน QR Code โต๊ะ {booking.seat.table}</h2>
               <button type="button" onClick={() => setShowScanner(false)}><X size={20} /></button>
             </div>
-            <div id="canteen-qr-reader" className="overflow-hidden rounded-2xl bg-black" />
+            <div id="canteen-qr-reader" className="min-h-[180px] overflow-hidden rounded-2xl bg-black" />
             <div id="canteen-qr-file-temp" className="hidden" />
             {camError && <p className="mt-3 rounded-xl bg-[#fff3dc] p-3 text-xs font-bold text-[#8a4b08]">{camError}</p>}
-            <div className="mt-4 text-center">
-              <span className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-[#174e37] px-4 py-3 text-sm font-bold text-white">
-                <ImagePlus size={18} /> ถ่ายรูป / เลือกรูป QR Code
-                <input type="file" accept="image/*" capture="environment" onChange={handleScanImageFile} className="hidden" />
-              </span>
-            </div>
+            <input ref={fileRef} type="file" accept="image/*" onChange={handleScanImageFile} style={{ display: 'none' }} />
+            <button
+              type="button"
+              onClick={() => fileRef.current?.click()}
+              className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-[#174e37] px-4 py-3.5 text-sm font-bold text-white"
+            >
+              <ImagePlus size={18} /> ถ่ายรูป / เลือกรูป QR Code
+            </button>
           </div>
         </div>
       )}
@@ -199,7 +203,7 @@ export function MyBookingPage() {
         <div className="fixed inset-0 z-50 grid place-items-center bg-[#10291f]/45 p-5">
           <div className="w-full max-w-md rounded-[24px] bg-white p-6">
             <h2 className="text-xl font-black">ยืนยันการยกเลิก?</h2>
-            <p className="mt-2 text-sm text-[#6a7e70]">ที่นั่งของคุณจะถูกคืนเข้าสู่ระบบ และบันทึกสถานะยกเลิกในระบบ</p>
+            <p className="mt-2 text-sm text-[#6a7e70]">ที่นั่งของคุณจะถูกคืนเข้าสู่ระบบ</p>
             <div className="mt-6 grid grid-cols-2 gap-3">
               <button type="button" onClick={() => setShowCancel(false)} className="rounded-xl border px-4 py-3 font-bold">เก็บรายการไว้</button>
               <button type="button" onClick={() => { booking.cancelBooking(); setShowCancel(false) }} className="rounded-xl bg-[#a8483b] px-4 py-3 font-bold text-white">ยืนยันการยกเลิก</button>
@@ -210,4 +214,3 @@ export function MyBookingPage() {
     </AppShell>
   )
 }
-
