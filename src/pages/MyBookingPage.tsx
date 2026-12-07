@@ -39,7 +39,7 @@ export function MyBookingPage() {
     if (!win.Html5Qrcode) {
       await new Promise<void>((resolve, reject) => {
         const s = document.createElement('script')
-        s.src = ['https://', 'https://unpkg.com', 'html5-qrcode@2.3.8/', 'html5-qrcode.min.js'].join('')
+        s.src = 'https://unpkg.com'
         s.onload = () => resolve()
         s.onerror = () => reject()
         document.head.appendChild(s)
