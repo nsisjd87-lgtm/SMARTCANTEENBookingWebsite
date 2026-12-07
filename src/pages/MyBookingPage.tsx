@@ -31,7 +31,7 @@ export function MyBookingPage() {
   const [secondsLeft, setSecondsLeft] = useState<number>(300)
 
   const videoRef = useRef<HTMLVideoElement | null>(null)
-  const hasBooking = booking.confirmed && booking.slot && booking.seat
+  const hasBooking = Boolean(booking.confirmed && booking.slot && booking.seat)
 
   // อัปเดตตัวเลขนับถอยหลัง 5 นาทีทุกวินาที
   useEffect(() => {
@@ -75,9 +75,14 @@ export function MyBookingPage() {
           await videoRef.current.play()
         }
 
-        // หากเบราว์เซอร์รองรับ BarcodeDetector จะอ่าน QR Code อัตโนมัติทันทีที่ส่อง
         if ('BarcodeDetector' in window) {
-          const detector = new (window as unknown as { BarcodeDetector: new (opts: { formats: string[] }) => { detect: (el: HTMLVideoElement) => Promise<Array<{ rawValue: string }>> } }).BarcodeDetector({
+          const detector = new (
+            window as unknown as {
+              BarcodeDetector: new (opts: { formats: string[] }) => {
+                detect: (el: HTMLVideoElement) => Promise<Array<{ rawValue: string }>>
+              }
+            }
+          ).BarcodeDetector({
             formats: ['qr_code'],
           })
 
@@ -130,7 +135,7 @@ export function MyBookingPage() {
     return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`
   }
 
-  if (!hasBooking) {
+  if (!hasBooking || !booking.slot || !booking.seat) {
     return (
       <AppShell backTo="/" showSteps={false}>
         <div className="mx-auto grid min-h-[65vh] max-w-xl place-items-center text-center">
@@ -204,7 +209,11 @@ export function MyBookingPage() {
             {scanFeedback.ok ? <CheckCircle2 size={20} /> : <AlertTriangle size={20} />}
             <span>{scanFeedback.message}</span>
           </div>
-          <button type="button" onClick={() => setScanFeedback(null)} className="p-1 opacity-70 hover:opacity-100">
+          <button
+            type="button"
+            onClick={() => setScanFeedback(null)}
+            className="p-1 opacity-70 hover:opacity-100"
+          >
             <X size={16} />
           </button>
         </div>
@@ -222,7 +231,15 @@ export function MyBookingPage() {
 
           <div className="p-6">
             {/* แถบสถานะนับถอยหลัง 5 นาที หรือ แสดงผลเช็กอินสำเร็จ */}
-            {!booking.checkedIn ? (
+            {booking.checkedIn ? (
+              <div className="mb-6 flex items-center gap-3 rounded-2xl border border-[#bde0c5] bg-[#eef8f0] p-4 text-[#1c5e38]">
+                <CheckCircle2 size={24} className="shrink-0 text-[#237044]" />
+                <div>
+                  <p className="font-black">ยืนยันถึงโต๊ะเรียบร้อยแล้ว ({booking.checkedInAt} น.)</p>
+                  <p className="text-xs text-[#437356]">คุณสามารถนั่งรับประทานอาหารในรอบเวลานี้ได้ตามปกติ</p>
+                </div>
+              </div>
+            ) : (
               <div className="mb-6 flex flex-col items-start justify-between gap-4 rounded-2xl border border-[#f2d5a7] bg-[#fff9ef] p-5 sm:flex-row sm:items-center">
                 <div>
                   <p className="text-xs font-bold uppercase tracking-wider text-[#b96d18]">
@@ -236,22 +253,14 @@ export function MyBookingPage() {
                   </p>
                 </div>
                 <ActionButton
-                  type="button"
                   onClick={() => setShowScanner(true)}
-                  className="w-full shrink-0 !bg-[#df8d2d] !text-white sm:w-auto"
+                  className="shrink-0 !bg-[#df8d2d] !text-white hover:!bg-[#c97b20]"
                 >
-                  <span className="flex items-center justify-center gap-2">
-                    <ScanLine size={18} />
-                    สแกน QR เช็กอินที่โต๊ะ
-                  </span>
-                </ActionButton>
-              </div>
-            ) : (
-              <div className="mb-6 flex items-center gap-4 rounded-2xl border border-[#bfe2c8] bg-[#eef9f1] p-5 text-[#1c5e38]">
-                <CheckCircle2 size={32} className="shrink-0 text-[#288f53]" />
-                <div>
-                  <p className="font-black">ยืนยันการเข้าใช้งานโต๊ะ {booking.seat.table} เรียบร้อยแล้ว</p>
-เช็กอินเมื่อเวลา {booking.checkedInAt} น. • ระบบหยุดนับถอยหลังยกเลิกอัตโนมัติแล้ว
+
+สแกน QR เช็กอิน
+
+
+
 )}
 {[
 [UserRound, 'ผู้จอง', booking.student.name],
@@ -278,15 +287,24 @@ return (
 })}
 
 จัดการการจอง
-หากเปลี่ยนใจควรยกเลิกด้วยตนเองก่อนหมดเวลา 5 นาที เพื่อไม่ให้ระบบระงับสิทธิ์การจอง
+เมื่อเดินมาถึงโต๊ะแล้ว ให้กดปุ่มสแกน QR Code ประจำโต๊ะเพื่อยืนยันสิทธิ์เข้าใช้งาน
+{!booking.checkedIn && (
+<button
+type="button"
+onClick={() => setShowScanner(true)}
+className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-[#174e37] px-4 py-3 font-bold text-white transition hover:bg-[#123d2b]"
+>
+
+สแกน QR Code ที่โต๊ะ
+
+)}
 <button
 type="button"
 onClick={() => setShowCancel(true)}
-className="mt-6 flex w-full items-center justify-center gap-2 rounded-xl border border-[#e4c9c4] px-4 py-3 font-bold text-[#a04538] transition hover:bg-[#fff4f2]"
+className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-[#e4c9c4] px-4 py-3 font-bold text-[#a04538] transition hover:bg-[#fff4f2]"
 >
 
 ยกเลิกการจอง
-
 <button
 type="button"
 onClick={() => navigate('/')}
@@ -306,21 +324,22 @@ className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl px-4 py
 
 
 
-สแกน QR Code บนโต๊ะ {booking.seat.table}
-ส่องกล้องไปที่ป้าย QR Code ที่มุมโต๊ะ
+เช็กอินที่โต๊ะ {booking.seat.table}
+ส่องกล้องไปที่ QR Code บนโต๊ะของคุณ
 <button
 type="button"
 onClick={() => setShowScanner(false)}
-className="rounded-lg p-1.5 text-[#6a7e70] hover:bg-[#f3f7f1]"
+className="rounded-lg p-2 text-[#6a7e70] hover:bg-[#f2f5f0]"
 >
 
 
-หรือพิมพ์รหัสโต๊ะที่ปรากฏใต้ป้าย QR Code (เช่น {booking.seat.table})
+หรือกรอกรหัสโต๊ะที่เขียนกำกับใต้ป้าย QR Code (เช่น {booking.seat.table})
 <input
-className="field-input !py-2.5 uppercase"
+type="text"
 value={manualTableInput}
 onChange={(e) => setManualTableInput(e.target.value)}
 placeholder={กรอกรหัสโต๊ะ เช่น ${booking.seat.table}}
+className="field-input flex-1 uppercase"
 />
 
 ยืนยัน
@@ -338,7 +357,7 @@ placeholder={กรอกรหัสโต๊ะ เช่น ${booking.seat.ta
 
 
 ยืนยันการยกเลิก?
-ที่นั่งของคุณจะถูกคืนเข้าสู่ระบบ และคุณสามารถเริ่มจองใหม่ได้ทันทีโดยไม่ติดโทษแบน
+ที่นั่งของคุณจะถูกคืนเข้าสู่ระบบ และไม่สามารถเรียกคืนรายการเดิมได้
 <button
 type="button"
 onClick={() => setShowCancel(false)}
