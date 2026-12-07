@@ -47,16 +47,19 @@ const initialState: BookingState = {
   bookingCode: '',
 }
 
+const STORAGE_KEY = 'smart-canteen-booking-clean-v2'
+
 const BookingContext = createContext<BookingContextValue | null>(null)
 
 export function BookingProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<BookingState>(() => {
-    const saved = localStorage.getItem('smart-canteen-booking')
+    localStorage.removeItem('smart-canteen-booking')
+    const saved = localStorage.getItem(STORAGE_KEY)
     return saved ? { ...initialState, ...JSON.parse(saved) } : initialState
   })
 
   useEffect(() => {
-    localStorage.setItem('smart-canteen-booking', JSON.stringify(state))
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
   }, [state])
 
   return (
