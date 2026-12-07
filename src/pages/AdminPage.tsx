@@ -134,7 +134,7 @@ export function AdminPage() {
       {tab === 'qr' ? (
         <div className="mx-auto max-w-5xl space-y-6">
           <div className="flex flex-col items-center rounded-[24px] border-2 border-[#174e37] bg-white p-6 text-center sm:flex-row sm:text-left">
-            <img src={qrImgUrl(SITE_URL)} alt="QR เข้าเว็บจอง" className="size-40 rounded-xl border p-2" />
+                       <QrBox value={SITE_URL} filename="QR-เข้าเว็บจองโรงอาหาร" />
             <div className="mt-4 sm:ml-6 sm:mt-0">
               <span className="rounded-full bg-[#e8f2e8] px-3 py-1 text-xs font-black text-[#174e37]">สำหรับติดหน้าโรงอาหาร</span>
               <h2 className="mt-2 text-2xl font-black text-[#153a2a]">QR Code เข้าเว็บจองโต๊ะโรงอาหาร</h2>
@@ -147,7 +147,7 @@ export function AdminPage() {
               <div key={t.code} className="flex flex-col items-center rounded-2xl border border-[#d9e4d7] bg-white p-4 text-center">
                 <span className="rounded-full bg-[#f5f8f3] px-3 py-0.5 text-xs font-bold text-[#5e7566]">โซน {t.zone}</span>
                 <p className="mt-1 text-xl font-black text-[#174e37]">โต๊ะ {t.code}</p>
-                <img src={qrImgUrl(t.code)} alt={`QR โต๊ะ ${t.code}`} className="my-3 size-36 rounded-lg border p-1" />
+                             <QrBox value={t.code} filename={`QR-โต๊ะ-${t.code}`} />
                 <p className="text-[11px] font-bold text-[#b96d18]">สแกนเช็กอินภายใน 5 นาที</p>
               </div>
             ))}
