@@ -1,16 +1,346 @@
-<!doctype html>
-<html lang="<!-- figma:lang -->">
-  <head>
-    <!-- figma:head-start -->
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title><!-- figma:title --></title>
-    <!-- figma:head-end -->
-  </head>
-  <body>
-    <!-- figma:body-start -->
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
-    <!-- figma:body-end -->
-  </body>
-</html>
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SMART CANTEEN - ระบบจองที่นั่งโรงอาหาร</title>
+  <link href="https://googleapis.com" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; font-family: 'Prompt', sans-serif; }
+    body {
+      margin: 0; padding: 20px;
+      background-color: #f4f7f6; color: #1f2937;
+    }
+    .container {
+      max-width: 960px; margin: 0 auto;
+      display: grid; grid-template-columns: 1fr 1.2fr; gap: 24px;
+    }
+    @media (max-width: 768px) { .container { grid-template-columns: 1fr; } }
+    
+    /* ส่วนหัวและฝั่งซ้าย */
+    .brand { color: #059669; font-weight: 700; font-size: 14px; letter-spacing: 1px; }
+    h1 { font-size: 32px; margin: 8px 0; color: #111827; line-height: 1.2; }
+    h1 span { color: #059669; }
+    .subtitle { color: #6b7280; font-size: 14px; margin-bottom: 20px; }
+    
+    .info-cards { display: grid; gap: 10px; margin-bottom: 20px; }
+    .info-card {
+      background: #ffffff; padding: 12px 16px; border-radius: 12px;
+      border-left: 4px solid #059669; box-shadow: 0 2px 6px rgba(0,0,0,0.04);
+      font-size: 13px;
+    }
+    .info-card strong { display: block; color: #065f46; font-size: 14px; }
+
+    /* กล่องฟอร์มฝั่งขวา */
+    .card {
+      background: #ffffff; padding: 24px; border-radius: 16px;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.06);
+    }
+    .card h2 { margin-top: 0; font-size: 20px; border-bottom: 1px solid #e5e7eb; padding-bottom: 12px; }
+    
+    .form-group { margin-bottom: 16px; }
+    label { display: block; font-size: 14px; font-weight: 500; margin-bottom: 6px; }
+    input, select {
+      width: 100%; padding: 10px 12px; border: 1px solid #d1d5db;
+      border-radius: 8px; font-size: 14px; outline: none;
+    }
+    input:focus, select:focus { border-color: #059669; }
+    input[readonly] { background-color: #ecfdf5; color: #065f46; font-weight: 600; }
+
+    /* ปุ่มเลือกโซน */
+    .zone-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 16px; }
+    .zone-btn {
+      padding: 10px; border: 1px solid #d1d5db; background: #fff;
+      border-radius: 8px; cursor: pointer; font-weight: 500; font-size: 13px;
+      transition: 0.2s;
+    }
+    .zone-btn.active { background: #059669; color: #fff; border-color: #059669; }
+
+    /* พื้นที่แสดงโต๊ะ/ที่นั่ง */
+    .seat-area {
+      background: #f9fafb; padding: 16px; border-radius: 12px;
+      border: 1px dashed #cbd5e1; margin-bottom: 16px;
+    }
+    .grid-tables { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    .table-item {
+      padding: 12px 8px; text-align: center; border-radius: 8px;
+      border: 1px solid #10b981; background: #ecfdf5; color: #065f46;
+      cursor: pointer; font-size: 13px; font-weight: 500;
+    }
+    .table-item.selected { background: #059669; color: #fff; }
+    .table-item.booked {
+      background: #fee2e2; border-color: #ef4444; color: #991b1b;
+      cursor: not-allowed; opacity: 0.7;
+    }
+
+    /* ผังที่นั่งโซน C */
+    .grid-seats-c { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+    .seat-c {
+      padding: 8px 4px; text-align: center; border-radius: 6px;
+      border: 1px solid #3b82f6; background: #eff6ff; color: #1e40af;
+      cursor: pointer; font-size: 12px; font-weight: 500;
+    }
+    .seat-c.selected { background: #2563eb; color: #fff; }
+    .seat-c.booked {
+      background: #e5e7eb; border-color: #9ca3af; color: #6b7280;
+      cursor: not-allowed; text-decoration: line-through;
+    }
+
+    .btn-submit {
+      width: 100%; padding: 12px; background: #059669; color: #fff;
+      border: none; border-radius: 10px; font-size: 16px; font-weight: 600;
+      cursor: pointer; transition: 0.2s;
+    }
+    .btn-submit:hover { background: #047857; }
+
+    /* ใบเสร็จ/บัตรคิว */
+    .ticket {
+      margin-top: 20px; background: #ecfdf5; border: 2px solid #059669;
+      border-radius: 12px; padding: 16px; display: none;
+    }
+    .ticket h3 { margin: 0 0 8px 0; color: #065f46; font-size: 18px; }
+    .ticket p { margin: 4px 0; font-size: 14px; }
+  </style>
+</head>
+<body>
+
+  <div class="container">
+    <!-- ฝั่งซ้าย: ข้อมูลระบบ -->
+    <div>
+      <div class="brand">SMART CANTEEN</div>
+      <h1>มื้อเที่ยงที่<span>ง่ายกว่าเดิม</span></h1>
+      <p class="subtitle">ระบบจองโต๊ะและที่นั่งโรงอาหารล่วงหน้า ลดความแออัด จัดสรรเวลาพักอย่างลงตัว</p>
+
+      <div class="info-cards">
+        <div class="info-card">
+          <strong>🕒 รอบเวลาตามระดับชั้น</strong>
+          ม.4 พักรอบ 11:00 - 11:50 น. | ม.5 - ม.6 พักรอบ 11:50 - 12:40 น.
+        </div>
+        <div class="info-card">
+          <strong>🍽️ โซน A & โซน B (จองเหมาโต๊ะ)</strong>
+          โซน A รองรับ 1-8 คน/โต๊ะ | โซน B รองรับ 1-4 คน/โต๊ะ
+        </div>
+        <div class="info-card">
+          <strong>💺 โซน C (เลือกที่นั่งอิสระ)</strong>
+          เลือกเก้าอี้รายตัวได้ตามใจ 1 คนสามารถกดจองให้เพื่อนได้หลายที่นั่ง
+        </div>
+      </div>
+
+      <!-- แสดงบัตรยืนยันล่าสุด -->
+      <div class="ticket" id="ticketBox">
+        <h3>✅ ยืนยันการจองสำเร็จ!</h3>
+        <div id="ticketDetail"></div>
+      </div>
+    </div>
+
+    <!-- ฝั่งขวา: ฟอร์มจอง -->
+    <div class="card">
+      <h2>รับสิทธิ์จองที่นั่งนักเรียน</h2>
+      
+      <div class="form-group">
+        <label>ชื่อ - นามสกุล / รหัสนักเรียน</label>
+        <input type="text" id="studentName" placeholder="เช่น ด.ช.รักเรียน ใจดี (66101)">
+      </div>
+
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+        <div class="form-group">
+          <label>ระดับชั้น</label>
+          <select id="gradeSelect" onchange="updateTimeSlot()">
+            <option value="ม.4">มัธยมศึกษาปีที่ 4 (ม.4)</option>
+            <option value="ม.5">มัธยมศึกษาปีที่ 5 (ม.5)</option>
+            <option value="ม.6">มัธยมศึกษาปีที่ 6 (ม.6)</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label>รอบเวลาพัก (อัตโนมัติ)</label>
+          <input type="text" id="timeSlot" value="11:00 - 11:50" readonly>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label>เลือกโซนที่นั่ง</label>
+        <div class="zone-tabs">
+          <button type="button" class="zone-btn active" onclick="selectZone('A', this)">โซน A (1-8 คน)</button>
+          <button type="button" class="zone-btn" onclick="selectZone('B', this)">โซน B (1-4 คน)</button>
+          <button type="button" class="zone-btn" onclick="selectZone('C', this)">โซน C (รายที่นั่ง)</button>
+        </div>
+      </div>
+
+      <!-- พื้นที่เลือกโต๊ะ/ที่นั่ง -->
+      <div class="seat-area">
+        <div id="zoneInstruction" style="font-size: 13px; margin-bottom: 10px; font-weight: 500;"></div>
+        <div id="seatContainer"></div>
+
+        <!-- ช่องระบุจำนวนคน (แสดงเฉพาะโซน A และ B) -->
+        <div class="form-group" id="peopleCountGroup" style="margin-top: 12px; margin-bottom: 0;">
+          <label id="peopleCountLabel">จำนวนคนนั่ง (1 - 8 คน)</label>
+          <input type="number" id="peopleCount" min="1" max="8" value="4">
+        </div>
+      </div>
+
+      <button type="button" class="btn-submit" onclick="confirmBooking()">ยืนยันการจองที่นั่ง</button>
+    </div>
+  </div>
+
+  <script>
+    let currentZone = 'A';
+    let selectedItems = []; // เก็บโต๊ะหรือที่นั่งที่กำลังเลือก
+    // เก็บประวัติการจองแยกตามรอบเวลา เพื่อไม่ให้จองซ้ำในรอบเดียวกัน
+    const bookedHistory = {
+      '11:00 - 11:50': [],
+      '11:50 - 12:40': []
+    };
+
+    // 1. อัปเดตรอบเวลาอัตโนมัติตามระดับชั้น
+    function updateTimeSlot() {
+      const grade = document.getElementById('gradeSelect').value;
+      const timeInput = document.getElementById('timeSlot');
+      
+      if (grade === 'ม.4') {
+        timeInput.value = '11:00 - 11:50';
+      } else {
+        timeInput.value = '11:50 - 12:40';
+      }
+      selectedItems = [];
+      renderSeats();
+    }
+
+    // 2. สลับโซน A, B, C
+    function selectZone(zone, btnElement) {
+      currentZone = zone;
+      selectedItems = [];
+      
+      document.querySelectorAll('.zone-btn').forEach(btn => btn.classList.remove('active'));
+      btnElement.classList.add('active');
+
+      const peopleGroup = document.getElementById('peopleCountGroup');
+      const peopleInput = document.getElementById('peopleCount');
+      const peopleLabel = document.getElementById('peopleCountLabel');
+
+      if (zone === 'A') {
+        peopleGroup.style.display = 'block';
+        peopleLabel.innerText = 'จำนวนคนนั่งในโต๊ะ (1 - 8 คน)';
+        peopleInput.max = 8;
+        peopleInput.value = 4;
+      } else if (zone === 'B') {
+        peopleGroup.style.display = 'block';
+        peopleLabel.innerText = 'จำนวนคนนั่งในโต๊ะ (1 - 4 คน)';
+        peopleInput.max = 4;
+        peopleInput.value = 2;
+      } else {
+        peopleGroup.style.display = 'none'; // โซน C นับจำนวนคนตามจำนวนเก้าอี้ที่กดเลือก
+      }
+
+      renderSeats();
+    }
+
+    // 3. วาดผังโต๊ะและที่นั่ง
+    function renderSeats() {
+      const container = document.getElementById('seatContainer');
+      const instruction = document.getElementById('zoneInstruction');
+      const currentTime = document.getElementById('timeSlot').value;
+      const bookedList = bookedHistory[currentTime];
+      container.innerHTML = '';
+
+      if (currentZone === 'A' || currentZone === 'B') {
+        const maxCap = currentZone === 'A' ? 8 : 4;
+        instruction.innerText = `เลือกโต๊ะในโซน ${currentZone} (จองเหมาทั้งโต๊ะ สูงสุด ${maxCap} คน):`;
+        
+        const grid = document.createElement('div');
+        grid.className = 'grid-tables';
+
+        for (let i = 1; i <= 6; i++) {
+          const tableId = `${currentZone}${i}`;
+          const isBooked = bookedList.includes(tableId);
+          const isSelected = selectedItems.includes(tableId);
+
+          const div = document.createElement('div');
+          div.className = `table-item ${isBooked ? 'booked' : ''} ${isSelected ? 'selected' : ''}`;
+div.innerHTML = โต๊ะ ${tableId}<br><small>${isBooked ? '(เต็มแล้ว)' : 'ว่าง'}</small>;
+if (!isBooked) {
+div.onclick = () => {
+selectedItems = [tableId]; // โซน A, B เลือกได้ทีละ 1 โต๊ะ (เหมาโต๊ะ)
+renderSeats();
+};
+}
+grid.appendChild(div);
+}
+container.appendChild(grid);
+} else if (currentZone === 'C') {
+instruction.innerText = เลือกที่นั่งโซน C (กดเลือกได้หลายที่นั่งพร้อมกัน - เลือกแล้ว ${selectedItems.length} ที่นั่ง):;
+const grid = document.createElement('div');
+grid.className = 'grid-seats-c';
+for (let i = 1; i <= 20; i++) {
+const seatId = C${i};
+const isBooked = bookedList.includes(seatId);
+const isSelected = selectedItems.includes(seatId);
+const div = document.createElement('div');
+div.className = seat-c ${isBooked ? 'booked' : ''} ${isSelected ? 'selected' : ''};
+div.innerText = seatId;
+if (!isBooked) {
+div.onclick = () => {
+// โซน C กดเพิ่มหรือยกเลิกได้หลายที่นั่ง
+if (selectedItems.includes(seatId)) {
+selectedItems = selectedItems.filter(item => item !== seatId);
+} else {
+selectedItems.push(seatId);
+}
+renderSeats();
+};
+}
+grid.appendChild(div);
+}
+container.appendChild(grid);
+}
+}
+// 4. ยืนยันการจอง
+function confirmBooking() {
+const name = document.getElementById('studentName').value.trim();
+const grade = document.getElementById('gradeSelect').value;
+const time = document.getElementById('timeSlot').value;
+const peopleCount = parseInt(document.getElementById('peopleCount').value);
+if (!name) {
+alert('กรุณากรอกชื่อ - นามสกุล หรือรหัสนักเรียนก่อนครับ');
+return;
+}
+if (selectedItems.length === 0) {
+alert('กรุณาเลือกโต๊ะหรือที่นั่งที่ต้องการจองก่อนครับ');
+return;
+}
+let finalPeople = 0;
+if (currentZone === 'A' || currentZone === 'B') {
+const maxAllowed = currentZone === 'A' ? 8 : 4;
+if (isNaN(peopleCount) || peopleCount < 1 || peopleCount > maxAllowed) {
+alert(โซน ${currentZone} ระบุจำนวนคนได้ตั้งแต่ 1 ถึง ${maxAllowed} คนเท่านั้นครับ);
+return;
+}
+finalPeople = peopleCount;
+} else {
+finalPeople = selectedItems.length; // โซน C จำนวนคนเท่ากับจำนวนเก้าอี้ที่เลือก
+}
+// บันทึกว่าที่นั่ง/โต๊ะนี้ถูกจองแล้วในรอบเวลานี้
+bookedHistory[time].push(...selectedItems);
+// แสดงบัตรยืนยันการจอง
+const ticketBox = document.getElementById('ticketBox');
+const ticketDetail = document.getElementById('ticketDetail');
+ticketBox.style.display = 'block';
+ticketDetail.innerHTML = `
+
+ผู้จอง: \({name} (\){grade})
+
+รอบเวลา: ${time} น.
+
+โซน / ตำแหน่งที่จอง: โซน \({currentZone} (\){selectedItems.join(', ')})
+
+
+
+จำนวนผู้ใช้บริการ: ${finalPeople} คน
+`;
+// รีเซ็ตการเลือกปัจจุบัน
+selectedItems = [];
+renderSeats();
+}
+// เริ่มต้นแสดงผลหน้าเว็บ
+renderSeats();
+ </script></body></html>
