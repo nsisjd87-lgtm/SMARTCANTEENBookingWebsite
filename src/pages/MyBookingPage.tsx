@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { AlertTriangle, CalendarCheck, CheckCircle2, Clock3, MapPin, QrCode, RotateCcw, ScanLine, TicketCheck, Trash2, UserRound, X } from 'lucide-react'
+import { AlertTriangle, CalendarCheck, CheckCircle2, Clock3, ImagePlus, MapPin, QrCode, RotateCcw, ScanLine, TicketCheck, Trash2, UserRound, X } from 'lucide-react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { AppShell } from '../components/AppShell'
 import { PageHeading } from '../components/PageHeading'
@@ -12,6 +12,7 @@ export function MyBookingPage() {
   const booking = useBooking()
   const [showCancel, setShowCancel] = useState(false)
   const [showScanner, setShowScanner] = useState(false)
+  const [camError, setCamError] = useState('')
   const [feedback, setFeedback] = useState<{ ok: boolean; message: string } | null>(null)
   const [secondsLeft, setSecondsLeft] = useState(300)
   const hasBooking = Boolean(booking.confirmed && booking.slot && booking.seat)
@@ -33,33 +34,39 @@ export function MyBookingPage() {
       setSearchParams(searchParams, { replace: true })
     }
   }, [searchParams, hasBooking, booking.checkedIn])
+  const loadQrLib = async () => {
+    const win = window as unknown as Record<string, unknown>
+    if (!win.Html5Qrcode) {
+      await new Promise<void>((resolve, reject) => {
+        const s = document.createElement('script')
+        s.src = ['https://', 'https://unpkg.com', 'html5-qrcode@2.3.8/', 'html5-qrcode.min.js'].join('')
+        s.onload = () => resolve()
+        s.onerror = () => reject()
+        document.head.appendChild(s)
+      })
+    }
+    return win.Html5Qrcode as new (id: string) => {
+      start: (cfg: unknown, opt: unknown, onOk: (txt: string) => void) => Promise<void>
+      stop: () => Promise<void>
+      scanFile: (file: File, showImage: boolean) => Promise<string>
+    }
+  }
+
   useEffect(() => {
     if (!showScanner) return
+    setCamError('')
     let scannerInstance: { stop: () => Promise<void> } | null = null
     let cancelled = false
 
     const startQrCamera = async () => {
       try {
-        const win = window as unknown as Record<string, unknown>
-        if (!win.Html5Qrcode) {
-          await new Promise<void>((resolve, reject) => {
-            const s = document.createElement('script')
-            s.src = 'https://unpkg.com'
-            s.onload = () => resolve()
-            s.onerror = () => reject()
-            document.head.appendChild(s)
-          })
-        }
+        const Html5Qrcode = await loadQrLib()
         if (cancelled) return
-        const Html5Qrcode = win.Html5Qrcode as new (id: string) => {
-          start: (cfg: unknown, opt: unknown, onOk: (txt: string) => void) => Promise<void>
-          stop: () => Promise<void>
-        }
         const qr = new Html5Qrcode('canteen-qr-reader')
         scannerInstance = qr
         await qr.start(
           { facingMode: 'environment' },
-          { fps: 10, qrbox: { width: 220, height: 220 } },
+          { fps: 10, qrbox: { width: 210, height: 210 } },
           (decodedText) => {
             const res = booking.checkInTable(decodedText)
             setFeedback(res)
@@ -67,8 +74,7 @@ export function MyBookingPage() {
           }
         )
       } catch {
-        setFeedback({ ok: false, message: 'ไม่สามารถเปิดกล้องได้ กรุณาอนุญาตสิทธิ์การใช้กล้องในเบราว์เซอร์' })
-        setShowScanner(false)
+        setCamError('Safari บล็อกการเปิดกล้องสด กดปุ่ม "ถ่ายรูป / เลือกรูป QR Code" ด้านล่างแทนได้เลยครับ')
       }
     }
 
@@ -79,8 +85,22 @@ export function MyBookingPage() {
     }
   }, [showScanner])
 
-  const formatTime = (sec: number) => `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`
+  const handleScanImageFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    try {
+      const Html5Qrcode = await loadQrLib()
+      const qr = new Html5Qrcode('canteen-qr-file-temp')
+      const decodedText = await qr.scanFile(file, false)
+      const res = booking.checkInTable(decodedText)
+      setFeedback(res)
+      setShowScanner(false)
+    } catch {
+      setCamError('ไม่พบ QR Code ในรูปภาพนี้ กรุณาถ่ายให้เห็นกรอบ QR Code ชัดเจน')
+    }
+  }
 
+  const formatTime = (sec: number) => `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`
   if (!hasBooking || !booking.slot || !booking.seat) {
     return (
       <AppShell backTo="/" showSteps={false}>
@@ -103,12 +123,13 @@ export function MyBookingPage() {
   const seatText = booking.seat.zone === 'C'
     ? `โซน C • ${booking.seat.seats?.map((i) => `${i.table} ${i.seat}`).join(', ') || ''}`
     : `โซน ${booking.seat.zone} • โต๊ะ ${booking.seat.table} • จองทั้งโต๊ะ`
+
   return (
     <AppShell backTo="/" showSteps={false}>
       <PageHeading
         eyebrow="MY BOOKING"
         title="รายการจองของฉัน"
-        description="เมื่อเดินมาถึงโต๊ะแล้ว กดปุ่มสแกน QR Code ประจำโต๊ะภายใน 5 นาที"
+        description="เมื่อเดินมาถึงโต๊ะแล้ว สแกน QR Code ประจำโต๊ะภายใน 5 นาที (ใช้กล้องมือถือส่องหรือกดสแกนในหน้านี้ก็ได้)"
         aside={
           <span className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-black ${booking.checkedIn ? 'bg-[#dff0e2] text-[#237044]' : 'bg-[#fff3dc] text-[#9a5b13]'}`}>
             {booking.checkedIn ? `เช็กอินสำเร็จ (${booking.checkedInAt} น.)` : `รอเช็กอิน • เหลือ ${formatTime(secondsLeft)}`}
@@ -149,7 +170,7 @@ export function MyBookingPage() {
         <aside className="h-fit rounded-[24px] border border-[#d9e4d7] bg-white p-6">
           <h2 className="font-black">จัดการการจอง</h2>
           {!booking.checkedIn && (
-            <button type="button" onClick={() => setShowScanner(true)} className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-[#174e37] px-4 py-3 font-bold text-white"><QrCode size={18} />เปิดกล้องสแกน QR ที่โต๊ะ</button>
+            <button type="button" onClick={() => setShowScanner(true)} className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-[#174e37] px-4 py-3 font-bold text-white"><QrCode size={18} />สแกน QR Code ที่โต๊ะ</button>
           )}
           <button type="button" onClick={() => setShowCancel(true)} className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-[#e4c9c4] px-4 py-3 font-bold text-[#a04538]"><Trash2 size={17} />ยกเลิกการจอง</button>
           <button type="button" onClick={() => navigate('/')} className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-bold text-[#547060]"><RotateCcw size={16} />กลับหน้าแรก</button>
@@ -163,7 +184,14 @@ export function MyBookingPage() {
               <button type="button" onClick={() => setShowScanner(false)}><X size={20} /></button>
             </div>
             <div id="canteen-qr-reader" className="overflow-hidden rounded-2xl bg-black" />
-            <p className="mt-4 text-center text-xs text-[#5d7365]">เล็งกล้องไปที่ป้าย QR Code บนโต๊ะ {booking.seat.table} เพื่อยืนยันการมาถึง</p>
+            <div id="canteen-qr-file-temp" className="hidden" />
+            {camError && <p className="mt-3 rounded-xl bg-[#fff3dc] p-3 text-xs font-bold text-[#8a4b08]">{camError}</p>}
+            <div className="mt-4 text-center">
+              <span className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-[#174e37] px-4 py-3 text-sm font-bold text-white">
+                <ImagePlus size={18} /> ถ่ายรูป / เลือกรูป QR Code
+                <input type="file" accept="image/*" capture="environment" onChange={handleScanImageFile} className="hidden" />
+              </span>
+            </div>
           </div>
         </div>
       )}
@@ -171,7 +199,7 @@ export function MyBookingPage() {
         <div className="fixed inset-0 z-50 grid place-items-center bg-[#10291f]/45 p-5">
           <div className="w-full max-w-md rounded-[24px] bg-white p-6">
             <h2 className="text-xl font-black">ยืนยันการยกเลิก?</h2>
-            <p className="mt-2 text-sm text-[#6a7e70]">ที่นั่งของคุณจะถูกคืนเข้าสู่ระบบ</p>
+            <p className="mt-2 text-sm text-[#6a7e70]">ที่นั่งของคุณจะถูกคืนเข้าสู่ระบบ และบันทึกสถานะยกเลิกในระบบ</p>
             <div className="mt-6 grid grid-cols-2 gap-3">
               <button type="button" onClick={() => setShowCancel(false)} className="rounded-xl border px-4 py-3 font-bold">เก็บรายการไว้</button>
               <button type="button" onClick={() => { booking.cancelBooking(); setShowCancel(false) }} className="rounded-xl bg-[#a8483b] px-4 py-3 font-bold text-white">ยืนยันการยกเลิก</button>
