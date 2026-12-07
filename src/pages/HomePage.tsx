@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { CalendarCheck, CheckCircle2, Clock3, ShieldCheck, Users } from 'lucide-react'
 import { useNavigate } from 'react-router'
 import { AppShell } from '../components/AppShell'
@@ -12,6 +12,13 @@ export function HomePage() {
   const booking = useBooking()
   const [student, setStudent] = useState<Student>(booking.student)
   const [error, setError] = useState('')
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const qrCheckin = params.get('checkin') || params.get('table')
+    if (qrCheckin) {
+      navigate(`/my-booking?checkin=${encodeURIComponent(qrCheckin)}`, { replace: true })
+    }
+  }, [navigate])
 
   const startBooking = (event: FormEvent) => {
     event.preventDefault()
