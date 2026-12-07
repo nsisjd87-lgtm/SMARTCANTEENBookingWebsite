@@ -1,37 +1,11 @@
 import { useState, type FormEvent } from 'react'
-import { AlertTriangle, CalendarCheck, CheckCircle2, Clock3, ShieldCheck, Users } from 'lucide-react'
+import { CalendarCheck, CheckCircle2, Clock3, ShieldCheck, Users } from 'lucide-react'
 import { useNavigate } from 'react-router'
 import { AppShell } from '../components/AppShell'
 import { ActionButton } from '../components/ActionButton'
 import { useBooking, type Student } from '../app/booking-context'
 
-// รายการรหัส 5 หลักที่มักถูกกรอกเล่น (เลขซ้ำ / เลขเรียง)
-const BLOCKED_IDS = new Set([
-  '00000',
-  '11111',
-  '22222',
-  '33333',
-  '44444',
-  '55555',
-  '66666',
-  '77777',
-  '88888',
-  '99999',
-  '12345',
-  '54321',
-  '01234',
-  '98765',
-])
-
-function isValidFullName(rawName: string) {
-  const cleaned = rawName.trim().replace(/\s+/g, ' ')
-  const parts = cleaned.split(' ')
-  // ต้องมีชื่อและนามสกุลแยกกันอย่างน้อย 2 ส่วน และแต่ละส่วนยาวอย่างน้อย 2 ตัวอักษร
-  if (parts.length < 2 || parts[0].length < 2 || parts[1].length < 2) return false
-  // ป้องกันการพิมพ์ตัวอักษรเดิมซ้ำติดกันเกิน 3 ตัว เช่น "aaaa" หรือ "กกกก"
-  if (/(.)\1{3,}/.test(cleaned)) return false
-  return true
-}
+const BANNED_IDS = ['00000', '11111', '22222', '33333', '44444', '55555', '66666', '77777', '88888', '99999', '12345', '54321']
 
 export function HomePage() {
   const navigate = useNavigate()
@@ -39,87 +13,32 @@ export function HomePage() {
   const [student, setStudent] = useState<Student>(booking.student)
   const [error, setError] = useState('')
 
-  const hasActiveBooking = booking.confirmed && booking.slot && booking.seat
-  const now = Date.now()
-  const deviceBanExpiry = booking.bannedUntil && booking.bannedUntil > now ? booking.bannedUntil : null
-  const idBanExpiry =
-    student.studentId &&
-    booking.bannedStudentIds[student.studentId] &&
-    booking.bannedStudentIds[student.studentId] > now
-      ? booking.bannedStudentIds[student.studentId]
-      : null
-  const activeBanUntil = deviceBanExpiry || idBanExpiry
-
-  const formatBanRemaining = (until: number) => {
-    const diffMs = Math.max(0, until - Date.now())
-    const hours = Math.floor(diffMs / (1000 * 60 * 60))
-    const mins = Math.floor((diffMs % (1000 * 60 * 60)) / (1000 * 60))
-    return `${hours} ชั่วโมง ${mins} นาที`
-  }
-
   const startBooking = (event: FormEvent) => {
     event.preventDefault()
-    setError('')
-
-    if (hasActiveBooking) {
-      setError('คุณมีรายการจองที่กำลังใช้งานอยู่แล้ว (จำกัด 1 คนต่อ 1 โต๊ะ)')
-      return
-    }
-
-    if (activeBanUntil) {
-      setError(
-        `บัญชีหรืออุปกรณ์นี้ถูกระงับสิทธิ์การจองชั่วคราว เนื่องจากไม่มาเช็กอินภายใน 5 นาที (เหลือเวลาอีก ${formatBanRemaining(activeBanUntil)})`
-      )
-      return
-    }
-
-    if (!student.name || !student.grade || !student.room || !student.studentId) {
+    const cleanName = student.name.trim()
+    if (!cleanName || !student.grade || !student.room || !student.studentId) {
       setError('กรุณากรอกข้อมูลให้ครบทุกช่องก่อนเริ่มจอง')
       return
     }
-
-    if (!isValidFullName(student.name)) {
-      setError('กรุณากรอกชื่อและนามสกุลจริงให้ครบถ้วน (เว้นวรรคระหว่างชื่อกับนามสกุล)')
+    if (!cleanName.includes(' ') || cleanName.length < 5) {
+      setError('กรุณากรอกชื่อและนามสกุลจริง (มีเว้นวรรคคั่น)')
       return
     }
-
-    if (!/^\d{5}$/.test(student.studentId)) {
-      setError('รหัสประจำตัวนักเรียนต้องเป็นตัวเลข 5 หลักเท่านั้น')
+    if (!/^\d{5}$/.test(student.studentId) || BANNED_IDS.includes(student.studentId)) {
+      setError('รหัสประจำตัวต้องเป็นตัวเลข 5 หลักที่ถูกต้อง (ห้ามเลขซ้ำหรือเลขเรียง)')
       return
     }
-
-    if (BLOCKED_IDS.has(student.studentId)) {
-      setError('รหัสประจำตัวไม่ถูกต้อง กรุณากรอกรหัสประจำตัวนักเรียนจริง 5 หลัก')
+    const now = Date.now()
+    if ((booking.bannedUntil && now < booking.bannedUntil) || (booking.bannedStudentIds[student.studentId] && now < booking.bannedStudentIds[student.studentId])) {
+      setError('รหัสหรือเครื่องนี้ถูกระงับสิทธิ์การจองชั่วคราว 24 ชั่วโมง เนื่องจากไม่มาเช็กอินตามเวลา')
       return
     }
-
-    booking.setStudent({ ...student, name: student.name.trim().replace(/\s+/g, ' ') })
+    booking.setStudent({ ...student, name: cleanName })
     navigate('/select-time')
   }
 
   return (
     <AppShell showSteps={false}>
-      {booking.lastExpiredNotice && (
-        <div className="mb-6 flex items-start justify-between gap-4 rounded-2xl border border-[#e7b8b0] bg-[#fff3f1] px-5 py-4 text-sm text-[#8f3326]">
-          <div className="flex items-start gap-3">
-            <AlertTriangle size={20} className="mt-0.5 shrink-0 text-[#c44536]" />
-            <div>
-              <p className="font-black">รายการจองก่อนหน้าถูกยกเลิกอัตโนมัติ</p>
-              <p className="mt-1 leading-6">
-                เนื่องจากคุณไม่ได้สแกน QR Code เช็กอินที่โต๊ะภายใน 5 นาที ระบบจึงคืนที่นั่งให้ผู้อื่นและระงับสิทธิ์การจองชั่วคราว 24 ชั่วโมง
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={booking.clearExpiredNotice}
-            className="shrink-0 rounded-lg px-2.5 py-1 text-xs font-bold hover:bg-[#f9dfdb]"
-          >
-            รับทราบ
-          </button>
-        </div>
-      )}
-
       <section className="grid min-h-[calc(100vh-150px)] items-center gap-10 py-4 lg:grid-cols-[1.05fr_0.95fr]">
         <div>
           <span className="inline-flex items-center gap-2 rounded-full bg-[#e8f2e8] px-3 py-1.5 text-xs font-bold text-[#286047]">
@@ -136,8 +55,8 @@ export function HomePage() {
           </p>
           <div className="mt-8 grid max-w-xl grid-cols-3 gap-3">
             {[
-              [Clock3, 'ยืนยันใน 5 นาที', 'สแกน QR เมื่อถึงโต๊ะ'],
-              [Users, '1 คน / 1 โต๊ะ', 'ป้องกันการจองซ้ำ'],
+              [Clock3, 'เลือกเวลา', 'ตามรอบชั้นเรียน'],
+              [Users, 'เลือกที่นั่ง', 'โต๊ะกลุ่มหรือรายคน'],
               [CalendarCheck, 'ตรวจสอบได้', 'จัดการการจองง่าย'],
             ].map(([Icon, title, text]) => {
               const FeatureIcon = Icon as typeof Clock3
@@ -166,20 +85,20 @@ export function HomePage() {
             </span>
           </div>
           <p className="mb-5 rounded-xl bg-[#f5f8f3] px-4 py-3 text-xs leading-5 text-[#667b6d]">
-            กติกา: ต้องสแกน QR Code ที่โต๊ะภายใน 5 นาทีหลังจอง หากไม่มาตามกำหนดระบบจะยกเลิกอัตโนมัติและระงับสิทธิ์ 24 ชม.
+            เมื่อยืนยันการจองแล้ว กรุณาสแกนเช็กอินที่โต๊ะภายใน 5 นาที หากไม่มาตามเวลาจะถูกระงับสิทธิ์ 24 ชม.
           </p>
           <div className="space-y-4">
-            <label className="block">
+            <div>
               <span className="field-label">ชื่อ–นามสกุล</span>
               <input
                 className="field-input"
                 value={student.name}
                 onChange={(e) => setStudent({ ...student, name: e.target.value })}
-                placeholder="เช่น เด็กชายเรียนดี มีวินัย"
+                placeholder="กรอกชื่อและนามสกุล (เว้นวรรค)"
               />
-            </label>
+            </div>
             <div className="grid grid-cols-2 gap-4">
-              <label>
+              <div>
                 <span className="field-label">ระดับชั้น</span>
                 <select
                   className="field-input"
@@ -191,8 +110,8 @@ export function HomePage() {
                   <option>ม.5</option>
                   <option>ม.6</option>
                 </select>
-              </label>
-              <label>
+              </div>
+              <div>
                 <span className="field-label">ห้อง</span>
                 <select
                   className="field-input"
@@ -204,9 +123,9 @@ export function HomePage() {
                     <option key={index + 1}>{index + 1}</option>
                   ))}
                 </select>
-              </label>
+              </div>
             </div>
-            <label className="block">
+            <div>
               <span className="field-label">รหัสประจำตัวนักเรียน (5 หลัก)</span>
               <input
                 className="field-input"
@@ -214,41 +133,16 @@ export function HomePage() {
                 maxLength={5}
                 value={student.studentId}
                 onChange={(e) =>
-                  setStudent({ ...student, studentId: e.target.value.replace(/\D/g, '').slice(0, 5) })
+                  setStudent({ ...student, studentId: e.target.value.replace(/\D/g, '') })
                 }
                 placeholder="กรอกตัวเลข 5 หลัก"
               />
-            </label>
+            </div>
           </div>
           {error && <p className="mt-4 text-sm font-bold text-[#b44536]">{error}</p>}
-
-          {hasActiveBooking ? (
-            <ActionButton
-              type="button"
-              onClick={() => navigate('/my-booking')}
-              className="mt-6 w-full !bg-[#e59a3d] !text-[#3f2a0e]"
-            >
-              ไปที่หน้าเช็กอิน / การจองของคุณ
-            </ActionButton>
-          ) : (
-            <ActionButton type="submit" className="mt-6 w-full">
-              เริ่มจองที่นั่ง
-            </ActionButton>
-          )}
-
-          <button
-            type="button"
-            onClick={() => navigate('/my-booking')}
-            className="mt-3 w-full rounded-xl px-5 py-3 text-sm font-bold text-[#426451] transition hover:bg-[#f3f7f1]"
-          >
-            ตรวจสอบการจอง
-          </button>
-        </form>
-      </section>
-    </AppShell>
-  )
-}
-
+          <ActionButton type="submit" className="mt-6 w-full">
+            เริ่มจองที่นั่ง
+          </ActionButton>
           <button
             type="button"
             onClick={() => navigate('/my-booking')}
@@ -263,3 +157,8 @@ export function HomePage() {
           >
             สำหรับผู้ดูแลระบบ
           </button>
+        </form>
+      </section>
+    </AppShell>
+  )
+}
