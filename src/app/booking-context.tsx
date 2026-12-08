@@ -147,28 +147,5 @@ export function HomePage() {
             </div>
           </div>
           {error && <p className="mt-4 text-sm font-bold text-[#b44536]">{error}</p>}
-          <ActionButton type=”submit“ className=”mt-6 w-full“>
-            เริ่มจองที่นั่ง
-          </ActionButton>
-          <button
-            type=”button“
-            onClick={() => navigate(’/my-booking‘)}
-            className=”mt-3 w-full rounded-xl px-5 py-3 text-sm font-bold text-[#426451] transition hover:bg-[#f3f7f1]“
-          >
-            ตรวจสอบการจอง
-          </button>
-          <div className=”mt-4 flex items-center justify-center gap-1.5“>
-            <span className=”size-1.5 rounded-full bg-[#dce6d8]“ />
-            <button
-              type=”button“
-              onClick={() => navigate(’/admin‘)}
-              aria-label=”settings“
-              className=”size-2 rounded-full bg-[#c3d3c4] transition hover:bg-[#174e37]“
-            />
-            <span className=”size-1.5 rounded-full bg-[#dce6d8]“ />
-          </div>
-        </form>
-      </section>
-    </AppShell>
   )
 }
